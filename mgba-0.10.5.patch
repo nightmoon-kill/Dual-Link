@@ -1,0 +1,158 @@
+diff --git a/include/mgba/internal/gba/dma.h b/include/mgba/internal/gba/dma.h
+index 192b399..ba52837 100644
+--- a/include/mgba/internal/gba/dma.h
++++ b/include/mgba/internal/gba/dma.h
+@@ -56,7 +56,7 @@ void GBADMAReset(struct GBA* gba);
+ 
+ uint32_t GBADMAWriteSAD(struct GBA* gba, int dma, uint32_t address);
+ uint32_t GBADMAWriteDAD(struct GBA* gba, int dma, uint32_t address);
+-void GBADMAWriteCNT_LO(struct GBA* gba, int dma, uint16_t count);
++void GBADMASetLatchedCount(struct GBA* gba, int dma, uint16_t count);
+ uint16_t GBADMAWriteCNT_HI(struct GBA* gba, int dma, uint16_t control);
+ 
+ struct GBADMA;
+diff --git a/include/mgba/internal/gba/serialize.h b/include/mgba/internal/gba/serialize.h
+index ec44dc8..760e420 100644
+--- a/include/mgba/internal/gba/serialize.h
++++ b/include/mgba/internal/gba/serialize.h
+@@ -232,7 +232,9 @@ mLOG_DECLARE_CATEGORY(GBA_STATE);
+  * 0x00370 - 0x0037F: Audio FIFO A samples
+  * 0x00380 - 0x0038F: Audio FIFO B samples
+  * 0x00390 - 0x003CF: Audio rendered samples
+- * 0x003D0 - 0x003FF: Reserved (leave zero)
++ * 0x003D0 - 0x003DF: Reserved (leave zero)
++ * 0x003E0 - 0x003E7: Latched DMA transfer counts
++ * 0x003E8 - 0x003FF: Reserved (leave zero)
+  * 0x00400 - 0x007FF: I/O memory
+  * 0x00800 - 0x00BFF: Palette
+  * 0x00C00 - 0x00FFF: OAM
+@@ -405,7 +407,9 @@ struct GBASerializedState {
+ 
+ 	struct mStereoSample currentSamples[GBA_MAX_SAMPLES];
+ 
+-	uint32_t reserved[12];
++	uint32_t reserved[4];
++	uint16_t dmaCountLatch[4];
++	uint32_t reservedEnd[6];
+ 
+ 	uint16_t io[SIZE_IO >> 1];
+ 	uint16_t pram[SIZE_PALETTE_RAM >> 1];
+diff --git a/src/gba/dma.c b/src/gba/dma.c
+index 14b9fb7..622bf9b 100644
+--- a/src/gba/dma.c
++++ b/src/gba/dma.c
+@@ -65,8 +65,11 @@ uint32_t GBADMAWriteDAD(struct GBA* gba, int dma, uint32_t address) {
+ 	return memory->dma[dma].dest;
+ }
+ 
+-void GBADMAWriteCNT_LO(struct GBA* gba, int dma, uint16_t count) {
++void GBADMASetLatchedCount(struct GBA* gba, int dma, uint16_t count) {
+ 	struct GBAMemory* memory = &gba->memory;
++	if (dma != 3) {
++		count &= 0x3FFF;
++	}
+ 	memory->dma[dma].count = count ? count : (dma == 3 ? 0x10000 : 0x4000);
+ }
+ 
+@@ -88,6 +91,8 @@ uint16_t GBADMAWriteCNT_HI(struct GBA* gba, int dma, uint16_t control) {
+ 	if (!wasEnabled && GBADMARegisterIsEnable(currentDma->reg)) {
+ 		currentDma->nextSource = currentDma->source;
+ 		currentDma->nextDest = currentDma->dest;
++		uint16_t count = memory->io[(REG_DMA0CNT_LO + dma * 12) >> 1];
++		GBADMASetLatchedCount(gba, dma, count);
+ 
+ 		uint32_t width = 2 << GBADMARegisterGetWidth(currentDma->reg);
+ 		if (currentDma->nextSource & (width - 1)) {
+diff --git a/src/gba/io.c b/src/gba/io.c
+index 07a5cc8..98e339f 100644
+--- a/src/gba/io.c
++++ b/src/gba/io.c
+@@ -478,26 +478,20 @@ void GBAIOWrite(struct GBA* gba, uint32_t address, uint16_t value) {
+ 		break;
+ 
+ 	case REG_DMA0CNT_LO:
+-		GBADMAWriteCNT_LO(gba, 0, value & 0x3FFF);
++	case REG_DMA1CNT_LO:
++	case REG_DMA2CNT_LO:
++	case REG_DMA3CNT_LO:
++		// Writing the register does not change the count already latched.
+ 		break;
+ 	case REG_DMA0CNT_HI:
+ 		value = GBADMAWriteCNT_HI(gba, 0, value);
+ 		break;
+-	case REG_DMA1CNT_LO:
+-		GBADMAWriteCNT_LO(gba, 1, value & 0x3FFF);
+-		break;
+ 	case REG_DMA1CNT_HI:
+ 		value = GBADMAWriteCNT_HI(gba, 1, value);
+ 		break;
+-	case REG_DMA2CNT_LO:
+-		GBADMAWriteCNT_LO(gba, 2, value & 0x3FFF);
+-		break;
+ 	case REG_DMA2CNT_HI:
+ 		value = GBADMAWriteCNT_HI(gba, 2, value);
+ 		break;
+-	case REG_DMA3CNT_LO:
+-		GBADMAWriteCNT_LO(gba, 3, value);
+-		break;
+ 	case REG_DMA3CNT_HI:
+ 		value = GBADMAWriteCNT_HI(gba, 3, value);
+ 		break;
+@@ -1077,6 +1071,7 @@ void GBAIOSerialize(struct GBA* gba, struct GBASerializedState* state) {
+ 		STORE_32(gba->memory.dma[i].nextDest, 0, &state->dma[i].nextDest);
+ 		STORE_32(gba->memory.dma[i].nextCount, 0, &state->dma[i].nextCount);
+ 		STORE_32(gba->memory.dma[i].when, 0, &state->dma[i].when);
++		STORE_16(gba->memory.dma[i].count, i * sizeof(uint16_t), state->dmaCountLatch);
+ 	}
+ 
+ 	STORE_32(gba->memory.dmaTransferRegister, 0, &state->dmaTransferRegister);
+@@ -1099,7 +1094,9 @@ void GBAIODeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 			GBAIOWrite(gba, i, reg);
+ 		}
+ 	}
+-	if (state->versionMagic >= 0x01000006) {
++	uint32_t version;
++	LOAD_32(version, 0, &state->versionMagic);
++	if (version >= 0x01000006) {
+ 		GBAIOWrite(gba, REG_EXWAITCNT_HI, gba->memory.io[REG_INTERNAL_EXWAITCNT_HI >> 1]);
+ 	}
+ 
+@@ -1121,6 +1118,13 @@ void GBAIODeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		LOAD_32(gba->memory.dma[i].nextDest, 0, &state->dma[i].nextDest);
+ 		LOAD_32(gba->memory.dma[i].nextCount, 0, &state->dma[i].nextCount);
+ 		LOAD_32(gba->memory.dma[i].when, 0, &state->dma[i].when);
++		uint16_t count;
++		if (version >= GBASavestateMagic + 8) {
++			LOAD_16(count, i * sizeof(uint16_t), state->dmaCountLatch);
++		} else {
++			LOAD_16(count, REG_DMA0CNT_LO + i * 12, state->io);
++		}
++		GBADMASetLatchedCount(gba, i, count);
+ 	}
+ 	gba->sio.siocnt = gba->memory.io[REG_SIOCNT >> 1];
+ 	GBASIOWriteRCNT(&gba->sio, gba->memory.io[REG_RCNT >> 1]);
+diff --git a/src/gba/serialize.c b/src/gba/serialize.c
+index 1079932..04b715c 100644
+--- a/src/gba/serialize.c
++++ b/src/gba/serialize.c
+@@ -15,7 +15,7 @@
+ #include <fcntl.h>
+ 
+ MGBA_EXPORT const uint32_t GBASavestateMagic = 0x01000000;
+-MGBA_EXPORT const uint32_t GBASavestateVersion = 0x00000007;
++MGBA_EXPORT const uint32_t GBASavestateVersion = 0x00000008;
+ 
+ mLOG_DEFINE_CATEGORY(GBA_STATE, "GBA Savestate", "gba.serialize");
+ 
+diff --git a/src/gba/video.c b/src/gba/video.c
+index 7268f19..a3c06a8 100644
+--- a/src/gba/video.c
++++ b/src/gba/video.c
+@@ -82,6 +82,7 @@ void GBAVideoReset(struct GBAVideo* video) {
+ 
+ 	memset(video->palette, 0, sizeof(video->palette));
+ 	memset(video->oam.raw, 0, sizeof(video->oam.raw));
++	memset(video->vram, 0, SIZE_VRAM);
+ 
+ 	if (!video->renderer) {
+ 		mLOG(GBA_VIDEO, FATAL, "No renderer associated");

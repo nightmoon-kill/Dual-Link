@@ -1,0 +1,11 @@
+/build/
+/mgba/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.gba
+*.gbc
+*.gb
+*.srm
+*.sav

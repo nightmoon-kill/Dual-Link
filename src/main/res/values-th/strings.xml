@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platforms">GB / GBC / GBA</string>
+    <string name="side">ฝั่ง %1$s</string>
+    <string name="pick_rom">เลือก ROM</string>
+    <string name="no_rom">เลือกไฟล์ .gb, .gbc หรือ .gba</string>
+    <string name="import_save">นำเข้าเซฟ\n.sav / .srm</string>
+    <string name="export_save">ส่งออกเซฟ</string>
+    <string name="export_format">เลือกนามสกุลไฟล์เซฟ</string>
+    <string name="start_link">เริ่มเล่นสองฝั่ง</string>
+    <string name="opening">กำลังเปิดไฟล์…</string>
+    <string name="replace_save">แทนที่เซฟฝั่ง %1$s ด้วยไฟล์ที่เลือกหรือไม่</string>
+    <string name="pick_new_save">เลือกเซฟใหม่</string>
+    <string name="cancel">ยกเลิก</string>
+    <string name="no_picker">เครื่องนี้ไม่มีตัวเลือกไฟล์ของ Android</string>
+    <string name="import_done">นำเข้าเซฟฝั่ง %1$s แล้ว</string>
+    <string name="export_done">ส่งออกเซฟแล้ว</string>
+    <string name="rom_file_error">เปิดไฟล์ไม่ได้ กรุณาเลือก ROM .gb, .gbc หรือ .gba</string>
+    <string name="import_error">นำเข้าเซฟไม่ได้ กรุณาตรวจสอบไฟล์ .sav หรือ .srm</string>
+    <string name="export_error">ส่งออกไฟล์เซฟไม่ได้</string>
+    <string name="reselect_roms">กรุณาเลือก ROM ใหม่ทั้งสองฝั่ง</string>
+    <string name="pair_platforms">จับคู่ GB/GBC ด้วยกัน หรือ GBA กับ GBA</string>
+    <string name="rom_start_error">เปิด ROM ฝั่ง %1$s ไม่สำเร็จ</string>
+    <string name="save_start_error">เปิดเซฟฝั่ง %1$s ไม่สำเร็จ</string>
+    <string name="emulator_start_error">เปิด Emulator ไม่สำเร็จ (รหัส %1$d)</string>
+    <string name="end_session">จบเกม</string>
+    <string name="side_by_side">ซ้าย–ขวา</string>
+    <string name="stacked">บน–ล่าง</string>
+    <string name="use_one_screen">รวมจอ</string>
+    <string name="use_two_screens">แยกสองจอ</string>
+    <string name="active_side">คุมจอ %1$d</string>
+    <string name="screen_side">จอเกม %1$d</string>
+    <string name="secondary_error">Android เปิดจอที่สองไม่ได้ จึงวางสองเกมบนจอหลัก</string>
+    <string name="language_en">ภาษาอังกฤษ</string>
+    <string name="language_th">ภาษาไทย</string>
+    <string name="language_status">ภาษาปัจจุบัน %1$s แตะเพื่อเปลี่ยนเป็น%2$s</string>
+    <string name="pad_up">ขึ้น</string>
+    <string name="pad_down">ลง</string>
+    <string name="pad_left">ซ้าย</string>
+    <string name="pad_right">ขวา</string>
+    <string name="pad_select">เลือก</string>
+    <string name="pad_start">เริ่ม</string>
+    <string name="mute_screen">ปิดเสียงจอ %1$d</string>
+    <string name="unmute_screen">เปิดเสียงจอ %1$d</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platforms">GB / GBC / GBA</string>
+    <string name="side">PLAYER %1$s</string>
+    <string name="pick_rom">Choose ROM</string>
+    <string name="no_rom">Choose a .gb, .gbc or .gba file</string>
+    <string name="import_save">Import save\n.sav / .srm</string>
+    <string name="export_save">Export save</string>
+    <string name="export_format">Choose save format</string>
+    <string name="start_link">START LINK</string>
+    <string name="opening">Opening file…</string>
+    <string name="replace_save">Replace the existing save for Player %1$s?</string>
+    <string name="pick_new_save">Choose new save</string>
+    <string name="cancel">Cancel</string>
+    <string name="no_picker">The Android file picker is unavailable.</string>
+    <string name="import_done">Save imported for Player %1$s.</string>
+    <string name="export_done">Save exported.</string>
+    <string name="rom_file_error">Could not open this file. Choose a .gb, .gbc or .gba ROM.</string>
+    <string name="import_error">Could not import the save. Check the .sav or .srm file.</string>
+    <string name="export_error">Could not export the save.</string>
+    <string name="reselect_roms">Choose the ROM files for both players again.</string>
+    <string name="pair_platforms">Pair GB/GBC with GB/GBC, or GBA with GBA.</string>
+    <string name="rom_start_error">Could not load Player %1$s’s ROM.</string>
+    <string name="save_start_error">Could not load Player %1$s’s save.</string>
+    <string name="emulator_start_error">Could not start the emulator (code %1$d).</string>
+    <string name="end_session">End</string>
+    <string name="side_by_side">Side by side</string>
+    <string name="stacked">Stacked</string>
+    <string name="use_one_screen">One screen</string>
+    <string name="use_two_screens">Two screens</string>
+    <string name="active_side">Control %1$d</string>
+    <string name="screen_side">Game screen %1$d</string>
+    <string name="secondary_error">The second screen could not open. Both games are on the main screen.</string>
+    <string name="language_en">English</string>
+    <string name="language_th">Thai</string>
+    <string name="language_status">Current language: %1$s. Switch to %2$s.</string>
+    <string name="pad_up">Up</string>
+    <string name="pad_down">Down</string>
+    <string name="pad_left">Left</string>
+    <string name="pad_right">Right</string>
+    <string name="pad_select">Select</string>
+    <string name="pad_start">Start</string>
+    <string name="mute_screen">Mute screen %1$d</string>
+    <string name="unmute_screen">Unmute screen %1$d</string>
+    <string name="creator_credit" translatable="false">by นักป้ายยา</string>
+</resources>
