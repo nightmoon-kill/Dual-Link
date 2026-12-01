@@ -4,7 +4,7 @@
 
 ## English
 
-Dual Link runs two Game Boy, Game Boy Color, Game Boy Advance, or Nintendo DS games in one Android app. Compatible GB/GBC/GBA games can trade Pokémon or play a link battle through an emulated Link Cable. Nintendo DS support is in preview.
+Dual Link runs two Game Boy, Game Boy Color, Game Boy Advance, or Nintendo DS games in one Android app. Compatible GB/GBC/GBA/NDS games can trade Pokémon or play a link battle through an emulated Link Cable. Nintendo DS support is in preview.
 
 **By นักป้ายยา.** This is a vibe-coded project inspired by **TGB Dual on Windows**. Dual Link uses **mGBA 0.10.5** for GB/GBC/GBA and **melonDS 1.1** for Nintendo DS. TGB Dual inspired the two-instance experience.
 
@@ -61,7 +61,7 @@ The release's separately attached source archive already includes both cores. Fr
 
 ## ภาษาไทย
 
-Dual Link คือแอป Android ที่เปิดเกม Game Boy, Game Boy Color, Game Boy Advance หรือ Nintendo DS พร้อมกันสองฝั่ง เกม GB/GBC/GBA ที่เข้ากันได้สามารถเทรด Pokémon หรือแบตเทิลผ่าน Link Cable จำลอง ส่วน Nintendo DS อยู่ในช่วงทดสอบ
+Dual Link คือแอป Android ที่เปิดเกม Game Boy, Game Boy Color, Game Boy Advance หรือ Nintendo DS พร้อมกันสองฝั่ง เกม GB/GBC/GBA/NDS ที่เข้ากันได้สามารถเทรด Pokémon หรือแบตเทิลผ่าน Link Cable จำลอง ส่วน Nintendo DS อยู่ในช่วงทดสอบ
 
 **โดย นักป้ายยา** โปรเจกต์นี้พัฒนาด้วยการ **Vibe Code** และได้แรงบันดาลใจจาก **TGB Dual บน Windows** โดยเฉพาะการเปิดเกมสองฝั่งพร้อมกัน ส่วนแกนจำลองของ Dual Link ใช้ **mGBA 0.10.5** สำหรับ GB/GBC/GBA และ **melonDS 1.1** สำหรับ Nintendo DS
 
