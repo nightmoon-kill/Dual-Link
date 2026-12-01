@@ -5,6 +5,7 @@ import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.Presentation;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -31,12 +32,14 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Locale;
 
 import static com.nakpaaiyaa.duallink.PixelTheme.*;
@@ -46,16 +49,21 @@ import com.nakpaaiyaa.duallink.ControllerArt.Shape;
 public final class MainActivity extends Activity implements DisplayManager.DisplayListener {
     private static final int A = 1, B = 2, SELECT = 4, START = 8;
     private static final int RIGHT = 16, LEFT = 32, UP = 64, DOWN = 128, KEY_R = 256, L = 512;
+    private static final int KEY_X = 1 << 10, KEY_Y = 1 << 11;
     private static final int ROM = 20, IMPORT = 30, EXPORT = 40;
     private static final int TOP_BOTTOM = 0, SIDE_BY_SIDE = 1, AUTO = -1;
+
+    private static final int HOME_PORTRAIT = 0, HOME_LANDSCAPE = 1, HOME_DUAL = 2;
 
     static MainActivity runningActivity;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final String[] hashes = new String[2];
     private final String[] names = new String[2];
     private final GameScreen[] gameFrames = new GameScreen[2];
+    private final boolean[] dsTouchLarge = new boolean[2];
     private final TextView[] badges = new TextView[2];
     private final TextView[] localizedPadKeys = new TextView[6];
+    private final ArrayList<View> overlayKeys = new ArrayList<>();
     private static final int[] PAD_LABELS = {
         R.string.pad_up, R.string.pad_left, R.string.pad_right,
         R.string.pad_down, R.string.pad_select, R.string.pad_start
@@ -71,6 +79,8 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private boolean thai;
     private LinearLayout root, screens;
     private TextView activeButton, layoutButton, secondButton, endButton, gameLanguage;
+    private FrameLayout pad;
+    private ImageButton padButton;
     private Presentation presentation;
     private SecondScreenActivity secondActivity;
     private GameScreen secondGame;
@@ -78,9 +88,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private int secondSide = 1;
     private int declinedDisplay = Display.INVALID_DISPLAY;
     private int active, touchKeys, accessibilityKeys, buttonKeys, hatKeys, audioOffset, audioCount;
-    private int arrangement;
+    private int arrangement, homeMode;
+    private final View[] homePlayers = new View[2];
+    private View homeDualStatus;
+    private FrameLayout secondHome;
     private boolean useSecondScreen, visible, busy;
     private long session;
+    private boolean dsSession;
     private AudioTrack sound;
     private Bitmap creditArt;
     private int mutedScreens;
@@ -104,6 +118,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             hashes[side] = preferences.getString("hash" + side, null);
             names[side] = preferences.getString("name" + side, null);
         }
+        homeMode = preferences.getInt("homeMode", HOME_PORTRAIT);
+        runningActivity = this;
+        orientHome();
         renderHome();
     }
 
@@ -111,11 +128,11 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         super.onStart();
         visible = true;
         if (session != 0) {
-            Emulator.pause(session, false);
+            pauseEmulation(false);
             openAudio();
             handler.post(drawFrame);
-            refreshSecondScreen();
         }
+        refreshSecondScreen();
     }
 
     @Override protected void onStop() {
@@ -124,12 +141,14 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (root != null) root.removeCallbacks(drawFrame);
         clearKeys();
         closeAudio();
-        if (session != 0) Emulator.pause(session, true);
+        if (session != 0) pauseEmulation(true);
         super.onStop();
     }
 
     @Override protected void onDestroy() {
         stop();
+        closeSecondScreen();
+        if (runningActivity == this) runningActivity = null;
         displays.unregisterDisplayListener(this);
         super.onDestroy();
     }
@@ -202,52 +221,63 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         else updateGameLabels();
     }
 
+    private void orientHome() {
+        int orientation = homeMode == HOME_LANDSCAPE ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : homeMode == HOME_PORTRAIT ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if (getRequestedOrientation() != orientation) setRequestedOrientation(orientation);
+    }
+
+    private void chooseHomeMode() {
+        if (busy) return;
+        String[] choices = {copy(R.string.home_portrait), copy(R.string.home_landscape), copy(R.string.home_dual)};
+        new AlertDialog.Builder(this).setTitle(copy(R.string.home_layout))
+                .setSingleChoiceItems(choices, homeMode, (dialog, which) -> {
+                    dialog.dismiss();
+                    homeMode = which;
+                    preferences.edit().putInt("homeMode", which).apply();
+                    if (which == HOME_DUAL) {
+                        useSecondScreen = true;
+                        preferences.edit().putBoolean("secondScreen", true).apply();
+                    }
+                    declinedDisplay = Display.INVALID_DISPLAY;
+                    orientHome();
+                    renderHome();
+                    refreshSecondScreen();
+                }).setNegativeButton(copy(R.string.cancel), null).show();
+    }
+
     private void renderHome() {
+        orientHome();
         getWindow().getDecorView().setSystemUiVisibility(0);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(SHELL);
-        LinearLayout container = column();
-        container.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        container.setPadding(dp(16), dp(18), dp(16), dp(18));
         LinearLayout page = column();
-        container.addView(page, new LinearLayout.LayoutParams(Math.min(dp(540),
-                getResources().getDisplayMetrics().widthPixels - dp(32)), -2));
-        scroll.addView(container);
-        setContentView(scroll);
+        setContentView(homePage(this, page, homeMode == HOME_LANDSCAPE ? 940 : 540));
         page.addView(homeHeader());
-        space(page, 18);
+        space(page, 8);
 
-        for (int side = 0; side < 2; ++side) {
-            int index = side;
-            LinearLayout card = column();
-            card.setPadding(dp(12), dp(12), dp(12), dp(14));
-            card.setBackground(panel(PAPER, EDGE, SHADOW, dp(2)));
-            TextView sideLabel = label(copy(R.string.side, sideName(side)), 16, INK);
-            sideLabel.setTypeface(thai ? Typeface.DEFAULT_BOLD : pixelFont);
-            card.addView(sideLabel);
-            space(card, 4);
-            TextView name = label(names[side] == null ? copy(R.string.no_rom) : names[side],
-                    15, names[side] == null ? MUTED : INK);
-            name.setMaxLines(2);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            card.addView(name);
-            space(card, 9);
-            LinearLayout actions = new LinearLayout(this);
-            addWeighted(actions, action(copy(R.string.pick_rom), () -> pick(ROM + index)), 49);
-            TextView importButton = action(copy(R.string.import_save), () -> confirmImport(index));
-            TextView exportButton = action(copy(R.string.export_save), () -> chooseExportFormat(index));
-            boolean hasRom = hashes[side] != null;
-            boolean hasSave = hasRom && storage.save(hashes[side], side).getBaseFile().length() > 0;
-            enable(importButton, hasRom && !busy);
-            enable(exportButton, hasSave && !busy);
-            addWeighted(actions, importButton, 49);
-            addWeighted(actions, exportButton, 49);
-            card.addView(actions);
-            page.addView(card);
-            space(page, 12);
+        int modeLabel = homeMode == HOME_LANDSCAPE ? R.string.home_landscape
+                : homeMode == HOME_DUAL ? R.string.home_dual : R.string.home_portrait;
+        page.addView(action(copy(R.string.home_layout_button, copy(modeLabel)), this::chooseHomeMode),
+                new LinearLayout.LayoutParams(-1, dp(40)));
+        homeDualStatus = null;
+        if (homeMode == HOME_DUAL) {
+            homeDualStatus = label(copy(R.string.home_dual_wait), 13, INK);
+            page.addView(homeDualStatus);
         }
+        space(page, 10);
 
+        boolean row = homeMode == HOME_LANDSCAPE;
+        LinearLayout players = new LinearLayout(this);
+        players.setBaselineAligned(false);
+        players.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (int side = 0; side < 2; ++side) {
+            LinearLayout card = homePlayer(this, side);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(row ? 0 : -1, -2, row ? 1 : 0);
+            params.setMargins(0, 0, row && side == 0 ? dp(8) : 0, dp(8));
+            players.addView(card, params);
+            homePlayers[side] = card;
+        }
+        page.addView(players);
         TextView begin = action(copy(busy ? R.string.opening : R.string.start_link), this::start);
         begin.setTypeface(thai || busy ? Typeface.DEFAULT_BOLD : pixelFont);
         begin.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
@@ -255,6 +285,59 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         styleButton(begin, BERRY, 0xff652442, 0xff4c2137, SHADOW, WHITE);
         enable(begin, !busy && hashes[0] != null && hashes[1] != null);
         page.addView(begin, new LinearLayout.LayoutParams(-1, dp(54)));
+        page.addView(homeCredit());
+        syncHomePlayers();
+    }
+
+    private View homePage(android.content.Context context, LinearLayout page, int maxWidth) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(SHELL);
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        float density = context.getResources().getDisplayMetrics().density;
+        int margin = Math.round(12 * density);
+        container.setPadding(margin, margin, margin, margin);
+        container.addView(page, new LinearLayout.LayoutParams(Math.max(1, Math.min(Math.round(maxWidth * density),
+                context.getResources().getDisplayMetrics().widthPixels - 2 * margin)), -2));
+        scroll.addView(container);
+        return scroll;
+    }
+
+    private LinearLayout homePlayer(android.content.Context context, int side) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(14));
+        card.setBackground(panel(PAPER, EDGE, SHADOW, dp(2)));
+        TextView sideLabel = label(context, copy(R.string.side, sideName(side)), 16, INK);
+        sideLabel.setTypeface(thai ? Typeface.DEFAULT_BOLD : pixelFont);
+        card.addView(sideLabel);
+        space(card, 4);
+        TextView name = label(context, names[side] == null ? copy(R.string.no_rom) : names[side],
+                15, names[side] == null ? MUTED : INK);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(name);
+        space(card, 9);
+        LinearLayout actions = new LinearLayout(context);
+        TextView choose = action(context, copy(R.string.pick_rom), () -> pick(ROM + side));
+        enable(choose, !busy);
+        addWeighted(actions, choose, 49);
+        TextView importButton = action(context, copy(R.string.import_save), () -> confirmImport(side));
+        TextView exportButton = action(context, copy(R.string.export_save), () -> chooseExportFormat(side));
+        boolean hasRom = hashes[side] != null;
+        boolean hasSave = hasRom && storage.save(hashes[side], side).getBaseFile().length() > 0;
+        enable(importButton, hasRom && !busy);
+        enable(exportButton, hasSave && !busy);
+        addWeighted(actions, importButton, 49);
+        addWeighted(actions, exportButton, 49);
+        card.addView(actions);
+        return card;
+    }
+
+    private LinearLayout homeCredit() {
+        LinearLayout page = column();
         space(page, 14);
         TextView credit = label(copy(R.string.creator_credit), 15, INK);
         credit.setTypeface(Typeface.DEFAULT_BOLD);
@@ -273,6 +356,24 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(dp(104), dp(104));
         art.gravity = Gravity.CENTER_HORIZONTAL;
         page.addView(artwork, art);
+        return page;
+    }
+
+    private void syncHomePlayers() {
+        for (int side = 0; side < 2; side++) {
+            if (homePlayers[side] != null) {
+                homePlayers[side].setVisibility(secondHome != null && side == secondSide ? View.GONE : View.VISIBLE);
+            }
+        }
+        if (homeDualStatus != null) homeDualStatus.setVisibility(secondHome == null ? View.VISIBLE : View.GONE);
+        if (secondHome != null) {
+            android.content.Context context = secondHome.getContext();
+            LinearLayout page = new LinearLayout(context);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.addView(homePlayer(context, secondSide));
+            secondHome.removeAllViews();
+            secondHome.addView(homePage(context, page, 540), new FrameLayout.LayoutParams(-1, -1));
+        }
     }
 
     private View homeHeader() {
@@ -325,7 +426,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (busy) return;
         new AlertDialog.Builder(this)
                 .setTitle(copy(R.string.export_format))
-                .setItems(new String[] {".sav", ".srm (RetroArch)"}, (dialog, which) -> {
+                .setItems(new String[] {".sav", isDsRom(side) ? ".srm" : ".srm (RetroArch)"}, (dialog, which) -> {
                     String name = names[side];
                     int dot = name.lastIndexOf('.');
                     if (dot > 0) name = name.substring(0, dot);
@@ -347,7 +448,20 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (busy) return;
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         try {
-            startActivityForResult(intent, request);
+            if (secondHome != null && request % 10 == secondSide) {
+                if (secondActivity != null) {
+                    secondActivity.openDocument(intent, request);
+                } else {
+                    ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(requestedDisplay);
+                    try {
+                        startActivityForResult(intent, request, options.toBundle());
+                    } catch (android.content.ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+                        startActivityForResult(intent, request);
+                    }
+                }
+            } else {
+                startActivityForResult(intent, request);
+            }
         } catch (android.content.ActivityNotFoundException e) {
             notice(copy(R.string.no_picker));
         }
@@ -355,6 +469,10 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        receiveDocument(request, result, data);
+    }
+
+    void receiveDocument(int request, int result, Intent data) {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         int action = request / 10 * 10;
         int side = request % 10;
@@ -369,13 +487,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             int message = 0;
             try {
                 if (action == ROM) {
-                    name = displayName(uri);
-                    int dot = name.lastIndexOf('.');
-                    String suffix = dot < 0 ? "" : name.substring(dot).toLowerCase(java.util.Locale.ROOT);
-                    if (!suffix.equals(".gb") && !suffix.equals(".gbc") && !suffix.equals(".gba")) {
-                        throw new IOException("ROM extension");
-                    }
-                    imported = storage.importRom(uri);
+                    SaveStore.ImportedRom rom = storage.importRom(uri, displayName(uri));
+                    name = rom.name;
+                    imported = rom.hash;
                 } else if (action == IMPORT) {
                     storage.importSave(uri, hash, side);
                     message = R.string.import_done;
@@ -383,6 +497,8 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                     storage.exportSave(uri, hash, side);
                     message = R.string.export_done;
                 }
+            } catch (SaveStore.RomImportException e) {
+                message = e.message;
             } catch (IOException | RuntimeException e) {
                 if (action == ROM) message = R.string.rom_file_error;
                 else if (action == IMPORT) message = R.string.import_error;
@@ -406,11 +522,24 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         }, "Dual Link files").start();
     }
 
-    private String displayName(Uri uri) throws IOException {
+    private String displayName(Uri uri) {
         try (Cursor cursor = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                String name = column < 0 ? null : cursor.getString(column);
+                if (name != null && !name.trim().isEmpty()) return name;
+            }
+        } catch (RuntimeException e) {
+            // The document stream may still be readable when metadata is unavailable.
         }
-        throw new IOException("filename");
+        String path = uri.getLastPathSegment();
+        if (path == null) return null;
+        String name = path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf(':')) + 1);
+        return RomFormat.isDsName(name) || RomFormat.isGameBoyName(name) ? name : null;
+    }
+
+    private boolean isDsRom(int side) {
+        return RomFormat.isDsName(names[side]);
     }
 
     private void start() {
@@ -421,41 +550,90 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 return;
             }
         }
-        long[] handle = new long[1];
-        int error = Emulator.open(storage.rom(hashes[0]).getPath(), storage.rom(hashes[1]).getPath(),
-                storage.save(hashes[0], 0).getBaseFile().getPath(), storage.save(hashes[1], 1).getBaseFile().getPath(),
-                handle);
+        boolean nds = isDsRom(0);
+        if (nds != isDsRom(1)) {
+            notice(copy(R.string.pair_platforms));
+            return;
+        }
+        String romA = storage.rom(hashes[0]).getPath();
+        String romB = storage.rom(hashes[1]).getPath();
+        String saveA = storage.save(hashes[0], 0).getBaseFile().getPath();
+        String saveB = storage.save(hashes[1], 1).getBaseFile().getPath();
+        if (nds) {
+            busy = true;
+            renderHome();
+            new Thread(() -> {
+                long[] handle = new long[1];
+                int error;
+                try {
+                    error = DsEmulator.open(romA, romB, saveA, saveB, handle);
+                } catch (LinkageError e) {
+                    error = 5;
+                }
+                int status = error;
+                handler.post(() -> {
+                    busy = false;
+                    if (isDestroyed() || isFinishing()) {
+                        if (status == 0) DsEmulator.close(handle[0]);
+                        return;
+                    }
+                    finishStart(true, status, handle[0]);
+                });
+            }, "Dual Link DS loader").start();
+        } else {
+            long[] handle = new long[1];
+            int error = Emulator.open(romA, romB, saveA, saveB, handle);
+            finishStart(false, error, handle[0]);
+        }
+    }
+
+    private void finishStart(boolean nds, int error, long handle) {
         if (error != 0) {
+            if (nds) renderHome();
             if (error == 6) notice(copy(R.string.pair_platforms));
+            else if (nds && error == 7) notice(copy(R.string.ds_rom_memory));
             else if (error == 1 || error == 2) notice(copy(R.string.rom_start_error, sideName(error - 1)));
             else if (error == 3 || error == 4) notice(copy(R.string.save_start_error, sideName(error - 3)));
             else notice(copy(R.string.emulator_start_error, error));
             return;
         }
-        session = handle[0];
+        closeSecondScreen();
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        dsSession = nds;
+        session = handle;
         runningActivity = this;
         declinedDisplay = Display.INVALID_DISPLAY;
         active = 0;
+        dsTouchLarge[0] = dsTouchLarge[1] = false;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideBars(getWindow());
         renderGame();
-        openAudio();
-        refreshSecondScreen();
-        handler.post(drawFrame);
+        if (visible) {
+            openAudio();
+            refreshSecondScreen();
+            handler.post(drawFrame);
+        } else {
+            pauseEmulation(true);
+        }
     }
 
     private void stop() {
         if (session == 0) return;
-        if (runningActivity == this) runningActivity = null;
         handler.removeCallbacks(drawFrame);
         if (root != null) root.removeCallbacks(drawFrame);
+        if (dsSession) {
+            for (GameScreen screen : gameFrames) screen.releaseStylus();
+            if (secondGame != null) secondGame.releaseStylus();
+        }
         closeSecondScreen();
         closeAudio();
         clearKeys();
         long closing = session;
         session = 0;
-        Emulator.close(closing);
+        if (dsSession) DsEmulator.close(closing);
+        else Emulator.close(closing);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        handler.post(() -> { if (!isDestroyed() && session == 0) refreshSecondScreen(); });
     }
 
     private void renderGame() {
@@ -475,13 +653,26 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         addWeighted(layoutControls, layoutButton, 43);
         addWeighted(layoutControls, secondButton, 43);
         addWeighted(layoutControls, endButton, 43);
+        padButton = new ImageButton(this);
+        padButton.setPadding(0, 0, 0, 0);
+        padButton.setScaleType(ImageView.ScaleType.CENTER);
+        padButton.setImageResource(R.drawable.ic_touch_pad);
+        padButton.setBackground(panel(BEZEL, INK, SHADOW, dp(2)));
+        padButton.setOnClickListener(view -> setPadVisible(pad.getVisibility() != View.VISIBLE));
+        LinearLayout.LayoutParams padToggle = new LinearLayout.LayoutParams(dp(43), dp(43));
+        padToggle.setMargins(dp(2), dp(2), dp(2), dp(2));
+        layoutControls.addView(padButton, padToggle);
         LinearLayout.LayoutParams lang = new LinearLayout.LayoutParams(dp(57), dp(43));
         lang.setMargins(dp(2), dp(2), dp(2), dp(2));
         layoutControls.addView(gameLanguage, lang);
         root.addView(layoutControls);
 
+        FrameLayout playArea = new FrameLayout(this);
+        playArea.setMotionEventSplittingEnabled(true);
+        root.addView(playArea, new LinearLayout.LayoutParams(-1, 0, 1f));
         screens = new LinearLayout(this);
-        root.addView(screens, new LinearLayout.LayoutParams(-1, 0, 1f));
+        screens.setMotionEventSplittingEnabled(true);
+        playArea.addView(screens, new FrameLayout.LayoutParams(-1, -1));
         for (int side = 0; side < 2; ++side) {
             GameScreen frame = createGameScreen(this, side);
             frame.setPadding(dp(4), dp(4), dp(4), dp(5));
@@ -495,15 +686,34 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             gameFrames[side] = frame;
             badges[side] = badge;
         }
-        addPad();
+        addPad(playArea);
         applyArrangement();
     }
 
-    private void addPad() {
+    private void addPad(FrameLayout playArea) {
+        overlayKeys.clear();
         FrameLayout deck = new FrameLayout(this);
-        deck.setBackgroundColor(ControllerArt.DECK);
+        pad = deck;
+        deck.setAlpha(.62f);
         deck.setMotionEventSplittingEnabled(true);
-        root.addView(deck, new LinearLayout.LayoutParams(-1, dp(151)));
+        int height = dp(151);
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(-1, height, Gravity.LEFT | Gravity.BOTTOM);
+        playArea.addView(deck, position);
+        deck.setPivotX(0);
+        deck.setPivotY(height);
+        playArea.addOnLayoutChangeListener((view, left, top, right, bottom, ol, ot, or, ob) -> {
+            int width = right - left;
+            int availableHeight = bottom - top;
+            if (width == 0 || availableHeight == 0) return;
+            float scale = Math.min(1f, Math.min(width / (float) dp(300), availableHeight / (float) height));
+            deck.setScaleX(scale);
+            deck.setScaleY(scale);
+            int layoutWidth = Math.round(width / scale);
+            if (position.width != layoutWidth) {
+                position.width = layoutWidth;
+                deck.setLayoutParams(position);
+            }
+        });
 
         TextView left = padKey("L", L, Shape.LEFT_SHOULDER, 24);
         left.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
@@ -529,6 +739,12 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
         addDeckView(deck, padKey("A", A, Shape.FACE, 25), 52, 52, Gravity.RIGHT, 13, 49);
         addDeckView(deck, padKey("B", B, Shape.FACE, 25), 52, 52, Gravity.RIGHT, 62, 94);
+        if (dsSession) {
+            LinearLayout extra = new LinearLayout(this);
+            extra.addView(padKey("Y", KEY_Y, Shape.FACE, 15), new LinearLayout.LayoutParams(dp(29), dp(29)));
+            extra.addView(padKey("X", KEY_X, Shape.FACE, 15), new LinearLayout.LayoutParams(dp(29), dp(29)));
+            addDeckView(deck, extra, 58, 29, Gravity.CENTER_HORIZONTAL, 0, 15);
+        }
         localizedPadKeys[4] = padKey("SELECT", SELECT, Shape.PILL, 11);
         localizedPadKeys[5] = padKey("START", START, Shape.PILL, 11);
         addDeckView(deck, localizedPadKeys[4], 62, 32, Gravity.CENTER_HORIZONTAL, 0, 50);
@@ -558,6 +774,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 }
             }, 70);
         });
+        overlayKeys.add(key);
         key.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
         key.setTextSize(textSize);
         key.setTextColor(ControllerArt.KEY_TEXT);
@@ -583,6 +800,25 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         return key;
     }
 
+    private void setPadVisible(boolean show) {
+        if ((pad.getVisibility() == View.VISIBLE) == show) return;
+        pad.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) {
+            touchKeys = accessibilityKeys = 0;
+            for (View key : overlayKeys) key.setPressed(false);
+            sendKeys();
+        }
+        updatePadButton();
+    }
+
+    private void updatePadButton() {
+        boolean shown = pad.getVisibility() == View.VISIBLE;
+        String action = copy(shown ? R.string.hide_touch_pad : R.string.show_touch_pad);
+        padButton.setImageAlpha(shown ? 255 : 165);
+        padButton.setContentDescription(action);
+        padButton.setTooltipText(action);
+    }
+
     private int resolvedArrangement() {
         if (arrangement != AUTO) return arrangement;
         return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? SIDE_BY_SIDE : TOP_BOTTOM;
@@ -601,11 +837,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         screens.removeAllViews();
         screens.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         for (int side = 0; side < 2; ++side) {
+            gameFrames[side].setFillAvailable(dual);
             if (dual && side == secondSide) continue;
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(row ? 0 : -1, row ? -1 : 0, 1f);
             params.setMargins(dp(2), dp(2), dp(2), dp(3));
             screens.addView(gameFrames[side], params);
         }
+        if (dual) secondGame.setFillAvailable(true);
         layoutButton.setVisibility(dual ? View.GONE : View.VISIBLE);
         secondButton.setVisibility(findSecondary() != null || dual ? View.VISIBLE : View.GONE);
         updateGameLabels();
@@ -617,6 +855,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         layoutButton.setText(copy(resolvedArrangement() == SIDE_BY_SIDE ? R.string.side_by_side : R.string.stacked));
         secondButton.setText(copy(dual ? R.string.use_one_screen : R.string.use_two_screens));
         updateLanguageButton(gameLanguage);
+        updatePadButton();
         for (int side = 0; side < 2; ++side) {
             updateScreenLabels(gameFrames[side], side);
             if (dual && side == secondSide) updateScreenLabels(secondGame, side);
@@ -654,12 +893,27 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     }
 
     private void sendKeys() {
-        if (session != 0) Emulator.input(session, active, touchKeys | accessibilityKeys | buttonKeys | hatKeys);
+        if (session == 0) return;
+        int keys = touchKeys | accessibilityKeys | buttonKeys | hatKeys;
+        if (dsSession) DsEmulator.input(session, active, keys);
+        else Emulator.input(session, active, keys);
     }
 
     private void clearKeys() {
         touchKeys = accessibilityKeys = buttonKeys = hatKeys = 0;
         sendKeys();
+    }
+
+    private void pauseEmulation(boolean pause) {
+        if (dsSession) {
+            if (pause) {
+                for (GameScreen screen : gameFrames) screen.releaseStylus();
+                if (secondGame != null) secondGame.releaseStylus();
+            }
+            DsEmulator.pause(session, pause);
+        } else {
+            Emulator.pause(session, pause);
+        }
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -670,6 +924,16 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (session == 0) return false;
         int code = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        InputDevice device = event.getDevice();
+        boolean directional = code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER;
+        if (down && event.getRepeatCount() == 0 && device != null && !device.isVirtual()
+                && (event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                    || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                    || event.isFromSource(InputDevice.SOURCE_DPAD)
+                    || (device.supportsSource(InputDevice.SOURCE_DPAD) && directional)
+                    || (device.supportsSource(InputDevice.SOURCE_GAMEPAD) && KeyEvent.isGamepadButton(code)))) {
+            setPadVisible(false);
+        }
         if (code == KeyEvent.KEYCODE_BUTTON_MODE || code == KeyEvent.KEYCODE_BUTTON_THUMBR || code == KeyEvent.KEYCODE_TAB) {
             if (down && event.getRepeatCount() == 0) setActive(active ^ 1);
             return true;
@@ -682,6 +946,8 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             case KeyEvent.KEYCODE_DPAD_RIGHT: bit = RIGHT; break;
             case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_X: bit = A; break;
             case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_Z: bit = B; break;
+            case KeyEvent.KEYCODE_BUTTON_X: if (!dsSession) return false; bit = KEY_X; break;
+            case KeyEvent.KEYCODE_BUTTON_Y: if (!dsSession) return false; bit = KEY_Y; break;
             case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_ENTER: bit = START; break;
             case KeyEvent.KEYCODE_BUTTON_SELECT: case KeyEvent.KEYCODE_SHIFT_RIGHT: bit = SELECT; break;
             case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_Q: bit = L; break;
@@ -707,7 +973,10 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             x = event.getAxisValue(MotionEvent.AXIS_X);
             y = event.getAxisValue(MotionEvent.AXIS_Y);
         }
-        hatKeys = (x < -.5 ? LEFT : x > .5 ? RIGHT : 0) | (y < -.5 ? UP : y > .5 ? DOWN : 0);
+        int directions = (x < -.5 ? LEFT : x > .5 ? RIGHT : 0) | (y < -.5 ? UP : y > .5 ? DOWN : 0);
+        InputDevice device = event.getDevice();
+        if ((directions & ~hatKeys) != 0 && device != null && !device.isVirtual()) setPadVisible(false);
+        hatKeys = directions;
         sendKeys();
         return true;
     }
@@ -743,13 +1012,17 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             sound.flush();
             if (next >= 0) {
                 // Drop PCM queued while this screen was inaudible.
-                Emulator.audio(session, next, pcm);
-                Emulator.audio(session, next, pcm);
+                readAudio(next);
+                readAudio(next);
                 sound.play();
             }
         } catch (IllegalStateException e) {
             closeAudio();
         }
+    }
+
+    private int readAudio(int side) {
+        return dsSession ? DsEmulator.audio(session, side, pcm) : Emulator.audio(session, side, pcm);
     }
 
     private void openAudio() {
@@ -786,7 +1059,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (sound != null && audioSide >= 0) {
             if (audioOffset == audioCount) {
                 audioOffset = 0;
-                audioCount = Emulator.audio(session, audioSide, pcm);
+                audioCount = readAudio(audioSide);
             }
             if (audioCount > audioOffset) {
                 int sent = sound.write(pcm, audioOffset, audioCount - audioOffset, AudioTrack.WRITE_NON_BLOCKING);
@@ -820,15 +1093,16 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     }
 
     private void refreshSecondScreen() {
-        if (session == 0 || !visible) return;
-        Display display = findSecondary();
+        if (!visible || isFinishing() || isDestroyed()) return;
+        boolean wantSecond = session == 0 ? homeMode == HOME_DUAL : useSecondScreen;
+        Display display = wantSecond ? findSecondary() : null;
         int target = display == null ? Display.INVALID_DISPLAY : display.getDisplayId();
-        if (!useSecondScreen || requestedDisplay != target) closeSecondScreen();
-        if (useSecondScreen && display != null && target != declinedDisplay && requestedDisplay == Display.INVALID_DISPLAY) {
+        if (requestedDisplay != target) closeSecondScreen();
+        if (display != null && target != declinedDisplay && requestedDisplay == Display.INVALID_DISPLAY) {
             requestedDisplay = target;
             secondSide = target == Display.DEFAULT_DISPLAY ? 0 : 1;
             if ((display.getFlags() & Display.FLAG_PRESENTATION) != 0 && showPresentation(display)) {
-                applyArrangement();
+                refreshDisplayLayout();
                 return;
             }
             try {
@@ -840,13 +1114,21 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 secondScreenFailed();
             }
         }
-        applyArrangement();
+        refreshDisplayLayout();
+    }
+
+    private void refreshDisplayLayout() {
+        if (session == 0) {
+            syncHomePlayers();
+        } else {
+            applyArrangement();
+        }
     }
 
     private boolean showPresentation(Display display) {
         Presentation window = new Presentation(this, display);
-        GameScreen game = secondaryView(window.getContext());
-        window.setContentView(game, new FrameLayout.LayoutParams(-1, -1));
+        View content = secondaryView(window.getContext());
+        window.setContentView(content, new FrameLayout.LayoutParams(-1, -1));
         window.setOnKeyListener((dialog, key, event) -> key != KeyEvent.KEYCODE_BACK && gameKey(event));
         window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -858,19 +1140,22 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             return false;
         }
         presentation = window;
-        secondGame = game;
+        setSecondaryContent(content);
         window.setOnDismissListener(dialog -> {
             if (window != presentation) return;
             presentation = null;
             secondGame = null;
+            secondHome = null;
+            declinedDisplay = requestedDisplay;
             requestedDisplay = Display.INVALID_DISPLAY;
-            refreshSecondScreen();
+            refreshDisplayLayout();
         });
         return true;
     }
 
     private GameScreen createGameScreen(android.content.Context context, int side) {
-        GameScreen screen = new GameScreen(context, side, () -> setActive(side), () -> toggleMute(side));
+        GameScreen screen = new GameScreen(context, side, dsSession,
+                () -> setActive(side), () -> toggleMute(side), () -> swapDsScreens(side));
         updateScreenLabels(screen, side);
         return screen;
     }
@@ -879,21 +1164,35 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         screen.setGameDescription(copy(R.string.screen_side, side + 1));
         boolean muted = isMuted(side);
         screen.setMuted(muted, copy(muted ? R.string.unmute_screen : R.string.mute_screen, side + 1));
+        boolean largeTouch = dsTouchLarge[side];
+        screen.setTouchLarge(largeTouch, copy(largeTouch ? R.string.enlarge_ds_top : R.string.enlarge_ds_touch));
     }
 
-    GameScreen secondaryView(android.content.Context context) {
-        return createGameScreen(context, secondSide);
+    private void swapDsScreens(int side) {
+        dsTouchLarge[side] = !dsTouchLarge[side];
+        updateScreenLabels(gameFrames[side], side);
+        if (secondGame != null && side == secondSide) updateScreenLabels(secondGame, side);
+    }
+
+    View secondaryView(android.content.Context context) {
+        return session == 0 ? new FrameLayout(context) : createGameScreen(context, secondSide);
+    }
+
+    private void setSecondaryContent(View content) {
+        if (content instanceof GameScreen) secondGame = (GameScreen) content;
+        else secondHome = (FrameLayout) content;
     }
 
     boolean acceptsSecondScreen(int id) {
-        return session != 0 && requestedDisplay != Display.INVALID_DISPLAY && id == requestedDisplay && secondGame == null;
+        return requestedDisplay != Display.INVALID_DISPLAY && id == requestedDisplay
+                && secondGame == null && secondHome == null;
     }
 
-    void secondOpened(SecondScreenActivity activity, GameScreen game) {
+    void secondOpened(SecondScreenActivity activity, View content) {
         handler.removeCallbacks(secondScreenTimeout);
         secondActivity = activity;
-        secondGame = game;
-        applyArrangement();
+        setSecondaryContent(content);
+        refreshDisplayLayout();
     }
 
     void secondClosed(SecondScreenActivity activity) {
@@ -901,21 +1200,23 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         declinedDisplay = requestedDisplay;
         secondActivity = null;
         secondGame = null;
+        secondHome = null;
         requestedDisplay = Display.INVALID_DISPLAY;
-        applyArrangement();
+        refreshDisplayLayout();
     }
 
     private void secondScreenFailed() {
         declinedDisplay = requestedDisplay;
         closeSecondScreen();
-        applyArrangement();
-        if (visible && session != 0) notice(copy(R.string.secondary_error));
+        refreshDisplayLayout();
+        if (visible) notice(copy(R.string.secondary_error));
     }
 
     private void closeSecondScreen() {
         handler.removeCallbacks(secondScreenTimeout);
         requestedDisplay = Display.INVALID_DISPLAY;
         secondGame = null;
+        secondHome = null;
         Presentation previous = presentation;
         presentation = null;
         if (previous != null) previous.dismiss();
@@ -940,7 +1241,11 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     }
 
     private TextView action(String text, Runnable command) {
-        TextView view = label(text, 14, INK);
+        return action(this, text, command);
+    }
+
+    private TextView action(android.content.Context context, String text, Runnable command) {
+        TextView view = label(context, text, 14, INK);
         view.setGravity(Gravity.CENTER);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setMaxLines(2);
@@ -952,7 +1257,11 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     }
 
     private TextView label(String text, int size, int color) {
-        TextView view = new TextView(this);
+        return label(this, text, size, color);
+    }
+
+    private TextView label(android.content.Context context, String text, int size, int color) {
+        TextView view = new TextView(context);
         view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);

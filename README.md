@@ -1,14 +1,23 @@
-# Dual Link
+# Dual Link 0.2.3 NDS Preview
 
 [English](#english) · [ภาษาไทย](#ภาษาไทย) · [Releases](https://github.com/nightmoon-kill/Dual-Link/releases)
 
 ## English
 
-Dual Link runs two Game Boy, Game Boy Color, or Game Boy Advance games in one Android app. Connect compatible games with an emulated Link Cable to trade Pokémon or play a link battle on one device.
+Dual Link runs two Game Boy, Game Boy Color, Game Boy Advance, or Nintendo DS games in one Android app. Compatible GB/GBC/GBA games can trade Pokémon or play a link battle through an emulated Link Cable. Nintendo DS support is in preview.
 
-**By นักป้ายยา.** This is a vibe-coded project inspired by **TGB Dual on Windows**. Dual Link uses the **mGBA** emulation core. TGB Dual inspired the two-instance experience.
+**By นักป้ายยา.** This is a vibe-coded project inspired by **TGB Dual on Windows**. Dual Link uses **mGBA 0.10.5** for GB/GBC/GBA and **melonDS 1.1** for Nintendo DS. TGB Dual inspired the two-instance experience.
+
+### Nintendo DS preview
+
+Load a `.nds` ROM up to 1 GiB in each slot and choose **Start Link**. Each instance runs in DS mode on the bundled melonDS 1.1 core. Its upper screen is large on the left, with a smaller touch screen on the lower right. Tap that screen to use the DS stylus. X/Y buttons are available on the touch controls and on compatible controllers.
+
+Save in-game on each side, then end the session before exporting. Import and export accept raw cartridge saves with a `.sav` or `.srm` extension. Choose `.sav` for a standalone melonDS save. The preview includes a local wireless connection between the two instances. Pokémon trade and battle compatibility still needs testing in-game.
 
 ### Features
+
+- **Layout** on the home screen offers portrait, landscape, or two displays. Two-display mode puts Player A on the top screen and Player B on the bottom when Android exposes both displays.
+- The gamepad icon shows or hides translucent touch controls. Using a physical controller hides them automatically. On DS, tap the swap icon next to the speaker on either player to make that player's top or touch screen larger.
 
 - Two independent game instances with separate cartridge saves. You can load the same ROM on both sides.
 - Local Link Cable for compatible GB/GBC games or for a GBA pair.
@@ -34,28 +43,38 @@ Dual Link runs two Game Boy, Game Boy Color, or Game Boy Advance games in one An
 | [JNI bridge](native/jni.c) | Passes ROM and save paths, inputs, video frames, and PCM audio between Java and C |
 | [Native session](native/engine.c) | Creates two mGBA instances on separate threads and coordinates serial Link Cable timing |
 | [Save storage](src/main/java/com/nakpaaiyaa/duallink/SaveStore.java) | Keys private saves by ROM SHA-256 and player slot. Uses Android's document picker for importing and exporting |
-| [mGBA source preparation](prepare-mgba.sh) | Pins mGBA 0.10.5 and applies the included GBA graphics fixes |
+| [Nintendo DS session](native/ds_engine.cpp) | Runs two melonDS 1.1 cores, feeds touch input and connects them using melonDS LocalMP |
 
 ROM files are supplied by the user. Dual-display availability depends on whether Android exposes a usable second display. Link compatibility depends on the game and its in-game connection options.
 
 ### Build
 
-Use Android SDK Platform 35, Build Tools 35.0.0, NDK r27 or newer, Java 17+, CMake, and Git. Set `ANDROID_SDK_ROOT` and `ANDROID_NDK_HOME`, then run the following commands.
+Use Android SDK Platform 35, Build Tools 35.0.0, NDK r27 or newer, Java 17+ and CMake. Set `ANDROID_SDK_ROOT` and `ANDROID_NDK_HOME`. In a GitHub checkout, prepare both cores before building.
 
 ```sh
 ./prepare-mgba.sh
+./prepare-melonds.sh
 ./build-apk.sh
 ```
 
-If building from the release source archive, the patched mGBA source is already present. Find the APK under `build/`. Use the same signing key for install-over updates. See [third-party notices](THIRD_PARTY.md) for core and font licenses.
+The release's separately attached source archive already includes both cores. From that archive, run only `./build-apk.sh`. Find the APK under `build/`. Use the same signing key for install-over updates. See [third-party notices](THIRD_PARTY.md) for core and font licenses.
 
 ## ภาษาไทย
 
-Dual Link คือแอป Android ที่เปิดเกม Game Boy, Game Boy Color หรือ Game Boy Advance พร้อมกันสองฝั่ง แล้วเชื่อมเกมที่รองรับผ่าน Link Cable จำลองเพื่อเทรด Pokémon หรือแบตเทิลบนเครื่องเดียว
+Dual Link คือแอป Android ที่เปิดเกม Game Boy, Game Boy Color, Game Boy Advance หรือ Nintendo DS พร้อมกันสองฝั่ง เกม GB/GBC/GBA ที่เข้ากันได้สามารถเทรด Pokémon หรือแบตเทิลผ่าน Link Cable จำลอง ส่วน Nintendo DS อยู่ในช่วงทดสอบ
 
-**โดย นักป้ายยา** โปรเจกต์นี้พัฒนาด้วยการ **Vibe Code** และได้แรงบันดาลใจจาก **TGB Dual บน Windows** โดยเฉพาะการเปิดเกมสองฝั่งพร้อมกัน ส่วนแกนจำลองของ Dual Link ใช้ **mGBA**
+**โดย นักป้ายยา** โปรเจกต์นี้พัฒนาด้วยการ **Vibe Code** และได้แรงบันดาลใจจาก **TGB Dual บน Windows** โดยเฉพาะการเปิดเกมสองฝั่งพร้อมกัน ส่วนแกนจำลองของ Dual Link ใช้ **mGBA 0.10.5** สำหรับ GB/GBC/GBA และ **melonDS 1.1** สำหรับ Nintendo DS
+
+### ทดลองเล่น Nintendo DS
+
+เลือก ROM `.nds` ขนาดไม่เกิน 1 GiB ให้ทั้งฝั่ง A และ B แล้วกด **เริ่มเล่นสองฝั่ง** แอปรันทั้งสองเกมในโหมด DS ด้วย melonDS 1.1 ในตัว จอบนของแต่ละเกมอยู่ด้านซ้ายและมีขนาดใหญ่ ส่วนจอสัมผัสอยู่ขวาล่าง แตะจอนั้นเพื่อใช้งานสไตลัส ปุ่ม X/Y ใช้ได้ทั้งบนหน้าจอและบนจอยที่รองรับ
+
+กดเซฟในเกมทั้งสองฝั่งแล้วจบเกมก่อนส่งออก แอปรับไฟล์เซฟดิบทั้ง `.sav` และ `.srm` เลือก `.sav` เมื่อต้องการนำไปใช้กับ melonDS รุ่นแยก รุ่นนี้มีการเชื่อมต่อไร้สายจำลองระหว่างสองฝั่ง ส่วนการเทรดและแบตเทิล Pokémon ยังต้องทดสอบในเกมจริง
 
 ### ฟีเจอร์
+
+- ปุ่ม **เลย์เอาต์** บนหน้าหลักเลือกได้ระหว่างแนวตั้ง แนวนอน และสองจอ โหมดสองจอแสดงฝั่ง A จอบนและฝั่ง B จอล่างเมื่อ Android เปิดให้เข้าถึงสองจอ
+- แตะไอคอนจอยเพื่อแสดงหรือซ่อนปุ่มสัมผัสแบบโปร่งใส แอปจะซ่อนปุ่มเมื่อใช้จอยจริง สำหรับ DS แตะไอคอนสลับข้างลำโพงเพื่อขยายจอบนหรือจอสัมผัสของฝั่งนั้น
 
 - รันเกมสองฝั่งและเก็บเซฟแยกกัน แม้เลือก ROM ไฟล์เดียวกัน
 - เชื่อมเกม GB/GBC ที่เข้ากันได้ หรือเชื่อม GBA กับ GBA ผ่าน Link Cable จำลอง
@@ -81,6 +100,6 @@ Dual Link คือแอป Android ที่เปิดเกม Game Boy, Ga
 | [JNI](native/jni.c) | เชื่อม Java กับ C เพื่อส่งไฟล์ ROM ปุ่มควบคุม เฟรมภาพ และข้อมูลเสียง |
 | [แกนจำลอง](native/engine.c) | รัน mGBA สองอินสแตนซ์บนคนละเธรดและประสานจังหวะส่งข้อมูล Link Cable |
 | [เซฟเกม](src/main/java/com/nakpaaiyaa/duallink/SaveStore.java) | แยกไฟล์ตามค่า SHA-256 ของ ROM และฝั่ง A/B พร้อมนำเข้าและส่งออกผ่านตัวเลือกไฟล์ Android |
-| [เตรียมแกน mGBA](prepare-mgba.sh) | ดึงซอร์ส mGBA 0.10.5 ตาม revision ที่ระบุ แล้วลงแพตช์กราฟิก GBA ที่แนบมา |
+| [เซสชัน Nintendo DS](native/ds_engine.cpp) | รัน melonDS 1.1 สองฝั่ง รับอินพุตสไตลัสและเชื่อมต่อกันผ่าน LocalMP ของ melonDS |
 
 การใช้จอที่สองขึ้นอยู่กับการรองรับของ Android บนเครื่องนั้น การเชื่อมต่อขึ้นอยู่กับคู่เกมและโหมดที่เลือกในเกม ดูวิธีคอมไพล์ในหัวข้อ [Build](#build) และรายละเอียดไลเซนส์ของส่วนประกอบใน [THIRD_PARTY.md](THIRD_PARTY.md)

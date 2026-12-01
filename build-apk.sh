@@ -19,7 +19,7 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_BUILD_TYPE=Release
-"$CMAKE" --build "$OUT/native" --parallel "${DUALLINK_JOBS:-8}" --target duallink
+"$CMAKE" --build "$OUT/native" --parallel "${DUALLINK_JOBS:-8}" --target duallink duallink_nds
 
 "$TOOLS/aapt2" compile --dir src/main/res -o "$OUT/resources.zip"
 "$TOOLS/aapt2" link -I "$APISDK" --manifest src/main/AndroidManifest.xml     --java "$OUT/generated" -o "$OUT/unsigned.apk" "$OUT/resources.zip"
@@ -39,9 +39,11 @@ jar cf "$OUT/classes.jar" -C "$OUT/classes" . 2>/dev/null || (
 
 
 cp "$OUT/dex/classes.dex" "$OUT/apk/"
-cp "$OUT/native/libduallink.so" "$OUT/apk/lib/arm64-v8a/"
+cp "$OUT/native/libduallink.so" "$OUT/native/libduallink_nds.so" "$OUT/apk/lib/arm64-v8a/"
 strip_tool="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -path '*/bin/llvm-strip' -print -quit)"
 "$strip_tool" --strip-unneeded "$OUT/apk/lib/arm64-v8a/libduallink.so"
+"$strip_tool" --strip-unneeded "$OUT/apk/lib/arm64-v8a/libduallink_nds.so"
+cp melonDS/LICENSE "$OUT/apk/assets/melonDS-LICENSE.txt"
 cp mgba/LICENSE "$OUT/apk/assets/mGBA-LICENSE.txt"
 cp THIRD_PARTY.md "$OUT/apk/assets/THIRD_PARTY.md"
 (cd "$OUT/apk" && zip -q -r -0 "$OUT/unsigned.apk" classes.dex lib assets)
@@ -58,7 +60,7 @@ if [[ ! -f "$KEYSTORE" ]]; then
 fi
 export DUALLINK_STORE_PASS="${DUALLINK_STORE_PASS:-android}"
 export DUALLINK_KEY_PASS="${DUALLINK_KEY_PASS:-$DUALLINK_STORE_PASS}"
-APK="$OUT/Dual-Link-0.1.7-ARM64.apk"
+APK="$OUT/Dual-Link-0.2.3-NDS-Preview-ARM64.apk"
 "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "${DUALLINK_KEY_ALIAS:-androiddebugkey}" \
     --ks-pass env:DUALLINK_STORE_PASS --key-pass env:DUALLINK_KEY_PASS --out "$APK" "$OUT/aligned.apk"
 "$TOOLS/apksigner" verify --verbose "$APK"

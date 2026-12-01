@@ -1,5 +1,6 @@
 /build/
 /mgba/
+/melonDS/
 *.apk
 *.idsig
 *.keystore
@@ -9,3 +10,4 @@
 *.gb
 *.srm
 *.sav
+*.nds

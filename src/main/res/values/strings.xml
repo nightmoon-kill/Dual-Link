@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="platforms">GB / GBC / GBA</string>
+    <string name="platforms">GB / GBC / GBA / NDS</string>
     <string name="side">PLAYER %1$s</string>
     <string name="pick_rom">Choose ROM</string>
-    <string name="no_rom">Choose a .gb, .gbc or .gba file</string>
+    <string name="no_rom">Choose a .gb, .gbc, .gba or .nds file</string>
     <string name="import_save">Import save\n.sav / .srm</string>
     <string name="export_save">Export save</string>
     <string name="export_format">Choose save format</string>
@@ -15,11 +15,16 @@
     <string name="no_picker">The Android file picker is unavailable.</string>
     <string name="import_done">Save imported for Player %1$s.</string>
     <string name="export_done">Save exported.</string>
-    <string name="rom_file_error">Could not open this file. Choose a .gb, .gbc or .gba ROM.</string>
+    <string name="rom_file_error">Could not read the file or copy it into Dual Link. Check that it is stored locally and the device has free space.</string>
+    <string name="unsupported_rom_file">Choose an extracted .gb, .gbc, .gba or .nds ROM. Extract ZIP or 7z files first.</string>
+    <string name="invalid_ds_rom">This file does not contain a readable Nintendo DS ROM. Check that the .nds file is extracted and complete.</string>
+    <string name="ds_rom_too_large">This Nintendo DS ROM exceeds the 1 GiB limit.</string>
+    <string name="gb_rom_too_large">This Game Boy ROM exceeds the 32 MiB limit.</string>
+    <string name="ds_rom_memory">There is not enough memory to open both Nintendo DS ROMs.</string>
     <string name="import_error">Could not import the save. Check the .sav or .srm file.</string>
     <string name="export_error">Could not export the save.</string>
     <string name="reselect_roms">Choose the ROM files for both players again.</string>
-    <string name="pair_platforms">Pair GB/GBC with GB/GBC, or GBA with GBA.</string>
+    <string name="pair_platforms">Pair GB/GBC with GB/GBC, GBA with GBA, or NDS with NDS.</string>
     <string name="rom_start_error">Could not load Player %1$s’s ROM.</string>
     <string name="save_start_error">Could not load Player %1$s’s save.</string>
     <string name="emulator_start_error">Could not start the emulator (code %1$d).</string>
@@ -43,4 +48,14 @@
     <string name="mute_screen">Mute screen %1$d</string>
     <string name="unmute_screen">Unmute screen %1$d</string>
     <string name="creator_credit" translatable="false">by นักป้ายยา</string>
+    <string name="home_layout">Library layout</string>
+    <string name="home_layout_button">Layout · %1$s</string>
+    <string name="home_portrait">Single screen · Portrait</string>
+    <string name="home_landscape">Single screen · Landscape</string>
+    <string name="home_dual">Two displays</string>
+    <string name="home_dual_wait">Second display unavailable. Both players are shown here.</string>
+    <string name="show_touch_pad">Show touch controls</string>
+    <string name="hide_touch_pad">Hide touch controls</string>
+    <string name="enlarge_ds_top">Enlarge the DS top screen</string>
+    <string name="enlarge_ds_touch">Enlarge the DS touch screen</string>
 </resources>

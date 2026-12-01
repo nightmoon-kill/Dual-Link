@@ -1,9 +1,11 @@
 package com.nakpaaiyaa.duallink;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 
 public final class SecondScreenActivity extends Activity {
     private MainActivity owner;
@@ -17,9 +19,16 @@ public final class SecondScreenActivity extends Activity {
         }
         MainActivity.hideBars(getWindow());
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        GameScreen game = owner.secondaryView(this);
-        setContentView(game);
-        owner.secondOpened(this, game);
+        View content = owner.secondaryView(this);
+        setContentView(content);
+        owner.secondOpened(this, content);
+    }
+
+    void openDocument(Intent intent, int request) { startActivityForResult(intent, request); }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (owner != null) owner.receiveDocument(request, result, data);
     }
 
     private int getDisplayId() {
